@@ -649,9 +649,15 @@ android {
     defaultConfig {
         // The Play Store identity (immutable once published). The Kotlin source package (namespace,
         // above) stays dev.ide.android — that's an internal build detail, independent of applicationId.
-        applicationId = "com.kodacode.app"
+        applicationId = "com.tyron.code"
         // The real engine (project-model-impl/lang-jdt/...) leans on java.nio.file (Path/Files/walk),
         // which is API 26+. Targeting 26 keeps it native and avoids core-library desugaring complexity.
+        // KodaCode: ship one ABI. The bundled aapt2 is the only per-ABI binary, and the
+        // phone this build is for is arm64-v8a; the other three were ~18 MB of APK.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+
         minSdk = 26
         targetSdk = 36
         // versionCode must exceed the last published release (the previous-codebase app reached ~29).
