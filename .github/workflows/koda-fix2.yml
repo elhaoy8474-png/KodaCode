@@ -1,0 +1,42 @@
+name: Koda fix version
+
+# The macOS DMG packaging rejects a versionName with a suffix ("Illegal version for 'Dmg'"), so the
+# build suffix goes: plain semver only. One-shot; the [koda-fix] commit guard stops it re-running.
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    if: ${{ !contains(github.event.head_commit.message, '[koda-fix]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Use a plain semver versionName
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('app/ide-android/build.gradle.kts')
+          s = p.read_text(encoding='utf-8')
+          if 'versionName = "3.60.1"' not in s:
+              s = s.replace('versionName = "3.60.0-koda1"', 'versionName = "3.60.1"')
+              s = s.replace('versionName = "3.60.0"', 'versionName = "3.60.1"')
+              p.write_text(s, encoding='utf-8')
+              print('versionName set to 3.60.1')
+          PY
+
+      - name: Commit and push
+        run: |
+          git config user.name "KodaCode bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add app/ide-android/build.gradle.kts
+          git diff --cached --quiet && echo "nothing to change" || git commit -m "[koda-fix] KodaCode: plain semver versionName"
+          git push origin HEAD:main || echo "nothing to push"
