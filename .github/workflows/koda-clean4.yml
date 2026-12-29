@@ -1,0 +1,31 @@
+name: Koda cleanup
+
+# One-shot housekeeping: removes the one-shot workflows used while building this fork, so a push runs
+# one build (koda-build2.yml) instead of seven. Bot push, so it starts no build itself.
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  clean:
+    if: ${{ !contains(github.event.head_commit.message, '[koda-clean]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Remove the one-shot workflows
+        run: |
+          git config user.name "KodaCode bot"
+          git config user.email "actions@users.noreply.github.com"
+          for f in koda-apply.yml koda-apply2.yml koda-fix.yml koda-fix2.yml koda-size.yml koda-size2.yml koda-release.yml koda-clean.yml; do
+            if [ -f ".github/workflows/$f" ]; then git rm -q ".github/workflows/$f"; fi
+          done
+          if [ -f ".github/workflows/koda-build2.yml" ]; then git mv .github/workflows/koda-build2.yml .github/workflows/koda-build.yml; fi
+          git diff --cached --quiet && echo "nothing to remove" || git commit -m "[koda-clean] remove the one-shot workflows, tidy the build workflow name"
+          git push origin HEAD:main || echo "nothing to push"
