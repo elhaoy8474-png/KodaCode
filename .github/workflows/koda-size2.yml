@@ -1,0 +1,81 @@
+name: Koda size pass
+
+# One-shot: same application id as CodeAssist (so his projects and SDK survive), arm64-v8a only, and the
+# release signing config wired to the stored key. Pushed by the bot, so it does not start a build by
+# itself; the [koda-size] guard stops it running twice.
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    if: ${{ !contains(github.event.head_commit.message, '[koda-size]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Patch the app module
+        run: |
+          python3 - <<'PY'
+          import pathlib
+
+          p = pathlib.Path('app/ide-android/build.gradle.kts')
+          s = p.read_text(encoding='utf-8')
+
+          # 1. Same package as CodeAssist, so the app data (projects, downloaded SDKs) survives.
+          s = s.replace('applicationId = "com.kodacode.app"', 'applicationId = "com.tyron.code"')
+
+          # 2. arm64-v8a only: his phone is arm64, the other three ABIs are dead weight in the APK.
+          if 'abiFilters' not in s:
+              marker = '        minSdk = 26'
+              add = (
+                  '        // KodaCode: ship one ABI. The bundled aapt2 is the only per-ABI binary, and the\n'
+                  '        // phone this build is for is arm64-v8a; the other three were ~18 MB of APK.\n'
+                  '        ndk {\n'
+                  '            abiFilters += listOf("arm64-v8a")\n'
+                  '        }\n'
+                  '\n'
+              )
+              i = s.index(marker)
+              s = s[:i] + add + s[i:]
+
+          # 3. Sign the RELEASE variant with the stored key too (the release build is what we ship now).
+          if 'create("release")' not in s:
+              s = s.rstrip() + '''
+
+          // --- KodaCode: sign the release variant with the stored key -------------------------------
+          // `release` signs with `signingConfigs.release` when one exists; without it the APK would be
+          // unsigned and could not install. Same PKCS12 key as the debug hook above.
+          android {
+              signingConfigs {
+                  val kodaReleaseStore = System.getenv("KODA_KEYSTORE_FILE")
+                  if (!kodaReleaseStore.isNullOrBlank()) {
+                      create("release") {
+                          storeFile = file(kodaReleaseStore)
+                          storeType = "PKCS12"
+                          storePassword = System.getenv("KODA_STORE_PASSWORD")
+                          keyAlias = System.getenv("KODA_KEY_ALIAS")
+                          keyPassword = System.getenv("KODA_KEY_PASSWORD")
+                      }
+                  }
+              }
+          }
+          '''
+          p.write_text(s, encoding='utf-8')
+          print('patched', p)
+          PY
+
+      - name: Commit and push
+        run: |
+          git config user.name "KodaCode bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add app/ide-android/build.gradle.kts
+          git diff --cached --quiet && echo "nothing to change" || git commit -m "[koda-size] KodaCode: same package id, arm64 only, release signing"
+          git push origin HEAD:main || echo "nothing to push"
