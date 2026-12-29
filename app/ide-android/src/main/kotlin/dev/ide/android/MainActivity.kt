@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.toArgb
 import dev.ide.core.project.CaprojFormat
 import dev.ide.core.IdeServicesBackend
 import dev.ide.ui.CodeAssistApp
+import dev.ide.ui.backend.AdHost
 import dev.ide.ui.editor.preview.OffscreenPreviewRenderer
 import dev.ide.ui.ext.AppKeys
 import dev.ide.ui.ext.PreviewSnapshots
@@ -354,36 +355,10 @@ open class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Android advertising bridge (native ads via AdMob + mediation). The consent hooks drive the
-            // Settings "Manage ad consent" entry (UMP privacy options) and reopen the form on request.
-            val adHost = remember {
-                AndroidAdHost(
-                    privacyOptionsRequiredProvider = { adConsent.privacyOptionsRequired },
-                    onShowPrivacyOptions = { adConsent.showPrivacyOptions(this@MainActivity) },
-                    // The full-screen build interstitial needs the foreground Activity to show().
-                    activityProvider = { this@MainActivity },
-                    // `lastUpdateTime` changes on a fresh install and on every update, and is identical across
-                    // launches in between — the shared AdController turns ads back on once per new value.
-                    installStamp = runCatching {
-                        packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString()
-                    }.getOrNull(),
-                )
-            }
-            // Pooled native ads hold this Activity's context; destroy them with it.
-            DisposableEffect(adHost) { onDispose { adHost.close() } }
-            // Start the Ads SDK only after the engine is up and launch has had time to settle. Initializing it
-            // and loading the first ad stand up a WebView and run SDK work on the main thread, about a second of
-            // dropped frames that used to land exactly while the project was opening. Slots shown before this
-            // wait (see AndroidAdHost.start); one that is gone by then never requests.
-            val engineUp = backend != null
-            LaunchedEffect(engineUp, adConsentResolved.value) {
-                if (!engineUp || !adConsentResolved.value || inSandbox) return@LaunchedEffect
-                delay(ADS_STARTUP_DELAY_MS)
-                // Off the main thread, as the SDK asks: initialize() loads WebView classes and builds package
-                // contexts synchronously before its async part, and that stall showed up in ANR reports.
-                if (adConsent.canRequestAds) withContext(Dispatchers.IO) { initAds(applicationContext) }
-                adHost.start()
-            }
+            // KodaCode build: no ads at all. The host is the shared no-op bridge, so every
+            // ad slot renders nothing, the Settings ad rows disappear, and the ad SDK is never
+            // started - which also removes the 24-hour "wait before ads can be turned off" lock.
+            val adHost: AdHost = AdHost.None
 
             // A `.caproj` package or a `.zip` handed in via "Open with" goes to project import (a package's preview,
             // or the project inside the zip); any other inbound file is copied into the open project's first
