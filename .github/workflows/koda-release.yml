@@ -2,7 +2,7 @@ name: Koda release
 
 # KodaCode build: one installable APK per push to main, published as a release asset so it downloads
 # straight from the phone without a GitHub sign-in.
-
+# Manual workflow_dispatch is supported on main too.
 on:
   push:
     branches: [ main ]
