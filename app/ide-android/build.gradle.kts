@@ -649,14 +649,14 @@ android {
     defaultConfig {
         // The Play Store identity (immutable once published). The Kotlin source package (namespace,
         // above) stays dev.ide.android — that's an internal build detail, independent of applicationId.
-        applicationId = "com.tyron.code"
+        applicationId = "com.kodacode.app"
         // The real engine (project-model-impl/lang-jdt/...) leans on java.nio.file (Path/Files/walk),
         // which is API 26+. Targeting 26 keeps it native and avoids core-library desugaring complexity.
         minSdk = 26
         targetSdk = 36
         // versionCode must exceed the last published release (the previous-codebase app reached ~29).
         versionCode = 154
-        versionName = "3.60.0"
+        versionName = "3.60.0-koda1"
         // connectedAndroidTest harness (the on-device Kotlin-compiler discovery spike).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -1407,3 +1407,21 @@ dependencies {
 // (The `minified` variant used to swap in a dex-stripped copy of the stock bundletool jar here, because
 // whole-program R8 refuses a jar mixing .class and .dex. bundletool now comes from :art-compat, relocated and
 // with those archive-dex stubs already left out, so every variant dexes the same jar.)
+// --- KodaCode: one signing key across CI builds ------------------------------------------------
+// A CI-generated debug key is new on every run, so each build would refuse to install over the last
+// one (and uninstalling costs the app's data: projects, downloaded SDKs). When the workflow supplies a
+// keystore, sign the debug variant with it instead. Inert when the variables are absent.
+android {
+    signingConfigs {
+        getByName("debug") {
+            val kodaStore = System.getenv("KODA_KEYSTORE_FILE")
+            if (!kodaStore.isNullOrBlank()) {
+                storeFile = file(kodaStore)
+                storeType = "PKCS12"
+                storePassword = System.getenv("KODA_STORE_PASSWORD")
+                keyAlias = System.getenv("KODA_KEY_ALIAS")
+                keyPassword = System.getenv("KODA_KEY_PASSWORD")
+            }
+        }
+    }
+}
